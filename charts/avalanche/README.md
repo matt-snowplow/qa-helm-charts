@@ -147,6 +147,12 @@ From 0.22.0 the chart renders three keys for bad-path load tests:
 
 To observe the bad stream, set `observer.config.type: snowplow-bad-kinesis` and point `streamArn` at Enrich's bad stream. Its `source` defaults to `bad`, so it needs neither of the other observer keys. With none of these set, the chart renders exactly as 0.21.1 did.
 
+## NATS image
+
+From 0.24.0 NATS runs `nats:2.15` (nats-server 2.15.3), pinned by its multi-arch index digest, instead of `nats:2.10-alpine`. On 2026-11-30 `docker scout cves` found 16 Critical and 68 High in `nats:2.10-alpine`, mostly from its Go build rather than the Alpine base, and none in `nats:2.15` on amd64 or arm64.
+
+`nats:2.15` is built `FROM scratch`, so it has no shell. Its liveness and readiness probes are `httpGet /healthz` on the monitoring port, and the server args (`--js`, `-m <monitoringPort>`) are unchanged, so nothing else in the chart changes. The digest is part of `nats.image.tag` (`2.15@sha256:…`), so overriding the tag replaces the version and the pin together: set `tag: "2.15"` to pull by tag alone, or a new `<version>@sha256:<digest>` to pin another image.
+
 ## Background
 
 The pre-0.3.0 chart shipped a single set of resource defaults sized for demos, not for load generation. At 500 RPS the injector OOMKilled, took a heartbeat-miss restart, then fell off the NATS rate update. Consumers (snowman sandbox path, DS4 collector tests) carried per-field overrides in their own values.yaml templates to work around this. Presets centralise the sizing decision in the chart so consumers can pick a preset and stop carrying overrides — see ticket QA-780 for the full design and the calibration data behind these numbers.

@@ -284,7 +284,11 @@ nats:
   enabled: true
   image:
     repository: nats
-    tag: "2.10-alpine"
+    # nats:2.15 is built FROM scratch (no shell); both probes are httpGet, so
+    # they don't need one. The tag carries the index digest (amd64 + arm64) so
+    # a moved tag can't change the image under a run; overriding the tag
+    # replaces both.
+    tag: "2.15@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8"
     pullPolicy: IfNotPresent
   # 0 = inherit from sizingPreset; set to a non-zero value to override.
   replicas: 0
