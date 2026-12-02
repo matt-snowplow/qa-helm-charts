@@ -146,6 +146,35 @@ data:
     {{- end }}
   {{- end }}
 
+  {{- $ob := include "avalanche.observerBad" . | fromYaml }}
+  {{- if and $ob.enabled (not .Values.mockTarget.enabled) }}
+  # Second stream observer (observerBad): pod config. Its name must match the
+  # observer-bad stub below and the pod's --component-id.
+  observer-bad.yaml: |
+    type: {{ $ob.config.type | quote }}
+    name: {{ $ob.config.name | quote }}
+    config:
+      {{- if $ob.config.checkInterval }}
+      check_interval: {{ $ob.config.checkInterval | quote }}
+      {{- end }}
+      {{- if hasKey $ob.config "tolerance" }}
+      tolerance: {{ $ob.config.tolerance }}
+      {{- end }}
+      stream_arn: {{ required "observerBad.config.streamArn is required when observerBad.enabled" $ob.config.streamArn | quote }}
+      {{- if $ob.config.region }}
+      region: {{ $ob.config.region | quote }}
+      {{- end }}
+      {{- if $ob.config.source }}
+      source: {{ $ob.config.source | quote }}
+      {{- end }}
+      {{- with $ob.config.badRowTypes }}
+      bad_row_types:
+        {{- range . }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- end }}
+  {{- end }}
+
   {{- if .Values.correlator.enabled }}
   correlator.yaml: |
     type: {{ .Values.correlator.config.type | quote }}
@@ -307,6 +336,14 @@ data:
   external-observer.yaml: |
     type: "external"
     name: {{ .Values.observer.config.name | quote }}
+    config:
+      timeout: "30s"
+  {{- end }}
+
+  {{- if and $ob.enabled (not .Values.mockTarget.enabled) }}
+  external-observer-bad.yaml: |
+    type: "external"
+    name: {{ $ob.config.name | quote }}
     config:
       timeout: "30s"
   {{- end }}

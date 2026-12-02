@@ -15,6 +15,10 @@ Components deployed:
 {{- if .Values.observer.enabled }}
   - Observer (monitoring) - {{ include "avalanche.componentReplicas" (dict "ctx" . "component" "observer") }} replica(s)
 {{- end }}
+{{- $ob := include "avalanche.observerBad" . | fromYaml }}
+{{- if and $ob.enabled (not .Values.mockTarget.enabled) }}
+  - Bad-stream observer (monitoring-bad) - {{ $ob.componentId }}
+{{- end }}
 {{- if .Values.correlator.enabled }}
   - Correlator (correlation) - {{ include "avalanche.componentReplicas" (dict "ctx" . "component" "correlator") }} replica(s)
 {{- end }}

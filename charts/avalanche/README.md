@@ -147,6 +147,33 @@ From 0.22.0 the chart renders three keys for bad-path load tests:
 
 To observe the bad stream, set `observer.config.type: snowplow-bad-kinesis` and point `streamArn` at Enrich's bad stream. Its `source` defaults to `bad`, so it needs neither of the other observer keys. With none of these set, the chart renders exactly as 0.21.1 did.
 
+### Both sinks at once
+
+From 0.25.0, `observerBad` deploys a second stream observer, so one run can observe Enrich's enriched and bad streams together (a 90/10 good/bad mix, say). Keep `observer` on the enriched stream with `source: enriched`, and point `observerBad` at the bad stream:
+
+```yaml
+injector:
+  config:
+    generator:
+      schemaViolationRatio: 0.1
+observer:
+  config:
+    type: snowplow-enriched-kinesis
+    streamArn: arn:aws:kinesis:eu-central-1:123456789012:stream/enriched
+    source: enriched
+observerBad:
+  enabled: true
+  config:
+    streamArn: arn:aws:kinesis:eu-central-1:123456789012:stream/bad
+```
+
+It renders its own Deployment (`<release>-observer-bad`, component label `monitoring-bad`), pod config `observer-bad.yaml` and controller stub `external-observer-bad.yaml`. Image, resources, affinity and `binaryHealthcheck` follow `observer` unless set. Replicas default to the sizing preset's observer count, not `observer.replicas`, so sharding the enriched observer doesn't change the bad one. Its `componentId` and `config.name` must be equal to each other and differ from the observer's; the render fails otherwise. The test plan must:
+
+- list `/configs/external-observer-bad.yaml` under `components.observers`, next to `/configs/external-observer.yaml`;
+- set `observer_replicas_by_source` (e.g. `{enriched: 1, bad: 1}`), so the controller numbers each sink's observers separately. Without it the two observers split one numbering and each reads only part of its stream.
+
+Needs avalanche 0.41.0. `observerBad` is not rendered when `mockTarget.enabled`. Left disabled, the chart renders exactly as 0.24.0 did.
+
 ## NATS image
 
 From 0.24.0 NATS runs `nats:2.15` (nats-server 2.15.3), pinned by its multi-arch index digest, instead of `nats:2.10-alpine`. On 2026-11-30 `docker scout cves` found 16 Critical and 68 High in `nats:2.10-alpine`, mostly from its Go build rather than the Alpine base, and none in `nats:2.15` on amd64 or arm64.

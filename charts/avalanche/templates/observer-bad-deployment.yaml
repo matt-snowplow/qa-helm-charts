@@ -1,0 +1,125 @@
+{{- /*
+Second stream observer (observerBad), for runs that observe two sinks at once.
+It mirrors observer-deployment.yaml; anything observerBad leaves unset (image,
+replicas, resources, affinity, binaryHealthcheck) falls back to the observer's
+(see the avalanche.observerBad helper).
+Its component label is "monitoring-bad" so its selector never overlaps the
+observer Deployment's "monitoring".
+*/ -}}
+{{- $ob := include "avalanche.observerBad" . | fromYaml }}
+{{- if and $ob.enabled (not .Values.mockTarget.enabled) }}
+{{- $replicas := int ($ob.replicas | default 0) }}
+{{- if le $replicas 0 }}
+{{- /* The preset's observer count, not observer.replicas: sharding the
+       enriched observer must not multiply the bad-stream pods. */}}
+{{- $preset := include "avalanche.presetComponent" (dict "ctx" . "component" "observer") | fromYaml }}
+{{- if not (hasKey $preset "replicas") }}
+{{- fail (printf "avalanche: sizingPreset %q component %q is missing 'replicas' (observerBad falls back to it when observerBad.replicas is 0)" .Values.sizingPreset "observer") }}
+{{- end }}
+{{- $replicas = $preset.replicas | int }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "avalanche.fullname" . }}-observer-bad
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "snowplow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: monitoring-bad
+spec:
+  replicas: {{ $replicas }}
+  selector:
+    matchLabels:
+      {{- include "avalanche.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: monitoring-bad
+  template:
+    metadata:
+      labels:
+        {{- include "snowplow.labels" . | nindent 8 }}
+        {{- include "avalanche.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: monitoring-bad
+        {{- with (include "avalanche.disruptionPodLabels" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "avalanche.disruptionPodAnnotations" .) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- if $ob.affinity }}
+      affinity:
+        {{- toYaml $ob.affinity | nindent 8 }}
+      {{- else }}
+      {{- with (include "avalanche.componentAffinity" (dict "ctx" . "component" "observer")) }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- end }}
+      {{- if .Values.cloudserviceaccount.deploy }}
+      serviceAccount: {{ .Values.cloudserviceaccount.name }}
+      serviceAccountName: {{ .Values.cloudserviceaccount.name }}
+      {{- else }}
+      serviceAccount: ""
+      serviceAccountName: ""
+      {{- end }}
+      automountServiceAccountToken: true
+      imagePullSecrets:
+      - name: {{ .Values.dockerconfigjson.name }}
+      containers:
+        - name: observer
+          image: {{ include "avalanche.image" (dict "images" .Values.images "image" $ob.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args:
+            - "observer"
+            {{- if .Values.legacyMode }}
+            - "--config=/configs/observer-bad.yaml"
+            {{- end }}
+            - "--nats-url={{ include "avalanche.natsUrl" . }}"
+            - "--component-id={{ $ob.componentId }}"
+          env:
+            - name: AVALANCHE_LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "avalanche.fullname" . }}-config
+                  key: log_level
+            - name: AVALANCHE_NATS_URL
+              value: {{ include "avalanche.natsUrl" . | quote }}
+            {{- if not .Values.legacyMode }}
+            - name: AVALANCHE_MANAGED
+              value: "true"
+            {{- end }}
+            {{- include "avalanche.databaseEnv" . | nindent 12 }}
+            {{- include "avalanche.awsEnv" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /configs
+              readOnly: true
+          # Liveness probe - check process is running and can reach NATS
+          livenessProbe:
+            exec:
+              command:
+                {{- include "avalanche.natsProbeCommand" (dict "ctx" . "override" $ob.binaryHealthcheck) | nindent 16 }}
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Readiness probe - component is ready when NATS is reachable
+          readinessProbe:
+            exec:
+              command:
+                {{- include "avalanche.natsProbeCommand" (dict "ctx" . "override" $ob.binaryHealthcheck) | nindent 16 }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- if $ob.resources }}
+            {{- toYaml $ob.resources | nindent 12 }}
+            {{- else }}
+            {{- include "avalanche.componentResources" (dict "ctx" . "component" "observer") | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "avalanche.fullname" . }}-config
+      restartPolicy: Always
+{{- end }}
