@@ -382,3 +382,42 @@ Args: dict "ctx" <root> "override" <component's binaryHealthcheck, may be nil>
 - wget -q --spider {{ $url }}
 {{- end -}}
 {{- end }}
+
+{{/*
+Resolved observerBad values, as YAML for fromYaml: the user's observerBad merged
+over built-in defaults, so the templates never read a missing key. That matters
+on `helm upgrade --reuse-values` from a chart before 0.25.0, whose stored values
+have no observerBad at all, and for partial overrides such as only
+observerBad.image.tag (image falls back to observer.image key by key).
+
+componentId and config.name must be equal: the pod waits for config on its
+component id, and the controller sends it by config name. A mismatch would
+leave the bad observer waiting for ever, so it fails the render instead. When
+enabled they must also differ from the observer's, or the controller could not
+tell the two observers apart.
+
+Usage: {{- $ob := include "avalanche.observerBad" . | fromYaml }}
+*/}}
+{{- define "avalanche.observerBad" -}}
+{{- $defaults := dict
+  "enabled" false
+  "replicas" 0
+  "componentId" "k8s-observer-bad"
+  "resources" dict
+  "affinity" dict
+  "config" (dict "type" "snowplow-bad-kinesis" "name" "k8s-observer-bad" "checkInterval" "1s" "tolerance" 0.05)
+-}}
+{{- $user := .Values.observerBad | default dict -}}
+{{- $ob := mergeOverwrite (deepCopy $defaults) (deepCopy $user) -}}
+{{- $_ := set $ob "image" (merge (deepCopy ($user.image | default dict)) (deepCopy .Values.observer.image)) -}}
+{{- if ne (toString $ob.componentId) (toString $ob.config.name) -}}
+{{- fail (printf "avalanche: observerBad.componentId (%q) and observerBad.config.name (%q) must be equal: the controller sends the observer its config by name, and the pod waits for it on its component id" (toString $ob.componentId) (toString $ob.config.name)) -}}
+{{- end -}}
+{{- if and $ob.enabled (or (eq (toString $ob.componentId) (toString .Values.observer.componentId)) (eq (toString $ob.config.name) (toString .Values.observer.config.name))) -}}
+{{- fail (printf "avalanche: observerBad.componentId and config.name (%q) must differ from the observer's (%q / %q): the controller routes each observer's config by name" (toString $ob.componentId) (toString .Values.observer.componentId) (toString .Values.observer.config.name)) -}}
+{{- end -}}
+{{- if kindIs "invalid" $ob.binaryHealthcheck -}}
+{{- $_ := set $ob "binaryHealthcheck" .Values.observer.binaryHealthcheck -}}
+{{- end -}}
+{{- toYaml $ob -}}
+{{- end }}
