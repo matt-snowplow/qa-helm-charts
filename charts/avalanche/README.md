@@ -105,6 +105,10 @@ The `healthcheck` subcommand ships in avalanche 0.37.0. With older images, set `
 
 The same applies to a release first installed from 0.19.x or earlier and upgraded with `helm upgrade --reuse-values`: the reused values have no `binaryHealthcheck` key, and a missing key counts as `true`. With images older than 0.37.0, pass `--set binaryHealthcheck=false` on that upgrade.
 
+From 0.25.1, `binaryHealthcheck` (top-level or per component) also accepts the strings `"true"` and `"false"`, in any case, as passed by `--set-string` or a Terraform `helm_release` `set` block. Before 0.25.1 the string `"false"` counted as true, so the component silently kept the binary probe. Any other value fails the render.
+
+A mutable image tag (`latest`, `kubernetes`) under `imagePullPolicy: IfNotPresent` can run a node's cached copy, which may predate 0.37.0 and lack the `healthcheck` subcommand. Pin a version tag, or set `imagePullPolicy: Always`, when moving to the binary probe.
+
 ### Debugging a distroless pod
 
 A distroless image has no shell, so `kubectl exec -it <pod> -- sh` fails. Attach an ephemeral debug container that shares the component's process namespace instead:
