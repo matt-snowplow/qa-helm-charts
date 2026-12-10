@@ -238,6 +238,27 @@ systemUnderTestDisruptionBudget:
   enabled: false
   matchLabels: {}
 
+# A ClusterIP Service for the system under test's metrics endpoint, for a system
+# under test deployed outside this chart without one (e.g. Enrich on DS4
+# aws_rt_pipeline, whose stack creates a Service only for HTTP input). Renders
+# <fullname>-sut-metrics, selecting the caller-supplied labels and forwarding
+# port to the same targetPort; point observerPrometheus at
+# http://<fullname>-sut-metrics.<namespace>.svc.cluster.local:<port>/metrics.
+# A Service selects pods only in its own namespace, so the system under test must
+# run in this release's namespace or the Service has no endpoints.
+# matchLabels must select only the system under test's pods: an empty selector
+# would match every pod in the namespace, so the chart refuses to render one.
+#
+# systemUnderTestMetricsService:
+#   enabled: true
+#   matchLabels:
+#     app: sp-enrich-<env name>   # the Deployment selector of the system under test
+#   port: 8000
+systemUnderTestMetricsService:
+  enabled: false
+  matchLabels: {}
+  port: 8000
+
 # Cloud service account configuration (OIDC-based IAM integration)
 cloudserviceaccount:
   # Whether to create a service-account

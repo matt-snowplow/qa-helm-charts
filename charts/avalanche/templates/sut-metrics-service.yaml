@@ -1,0 +1,28 @@
+{{- /* default dict: a release upgraded with --reuse-values from 0.25.1 or earlier has no such key. */}}
+{{- $sutMetrics := .Values.systemUnderTestMetricsService | default dict }}
+{{- if $sutMetrics.enabled }}
+{{- if empty $sutMetrics.matchLabels }}
+{{- fail "systemUnderTestMetricsService.matchLabels must not be empty when systemUnderTestMetricsService.enabled is true: an empty selector matches every pod in the namespace" }}
+{{- end }}
+# Gives the system under test's metrics endpoint an in-cluster address for the
+# prometheus-jvm observer. The system under test is deployed outside this chart,
+# so it is selected by the caller-supplied labels alone, without the release
+# labels.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "avalanche.fullname" . }}-sut-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "snowplow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sut-metrics
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ $sutMetrics.port | default 8000 }}
+      targetPort: {{ $sutMetrics.port | default 8000 }}
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- toYaml $sutMetrics.matchLabels | nindent 4 }}
+{{- end }}
