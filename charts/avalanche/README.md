@@ -141,6 +141,31 @@ What this protects against:
 - **cluster-autoscaler scale-in** is blocked: it won't pick a node holding an annotated pod, or drain one a budget forbids.
 - **A managed node group drain**, such as an ASG AZRebalance, waits for the budget only until its own timeout, then terminates the node anyway. The protection narrows that window; it doesn't close it.
 
+## Metrics Service for the system under test
+
+From 0.26.0, `systemUnderTestMetricsService` renders a ClusterIP Service, `<fullname>-sut-metrics`, in front of the system under test's metrics endpoint. Use it when the system under test is deployed outside this chart without a Service for that port, so the `prometheus-jvm` observer has an address to scrape. Enrich on DS4 `aws_rt_pipeline` is the case it was added for: Enrich serves `/metrics` on its health port, 8000, but the stack creates a Service only for HTTP input. Off by default, and when off the chart renders as 0.25.1 did.
+
+```yaml
+systemUnderTestMetricsService:
+  enabled: true
+  matchLabels:
+    app: sp-enrich-<env name>   # the system under test's Deployment selector
+  port: 8000                    # Service port and targetPort
+```
+
+Point the observer at it:
+
+```yaml
+observerPrometheus:
+  enabled: true
+  config:
+    targets:
+      - url: "http://<fullname>-sut-metrics.<namespace>.svc.cluster.local:8000/metrics"
+        role: "enrich"
+```
+
+The selector is `matchLabels` alone, without the release labels, since the pods aren't part of the release. A Service selects pods only in its own namespace, so the system under test must run in the release's namespace; otherwise the Service has no endpoints and the observer scrapes nothing. An empty selector would match every pod in the namespace, so the chart fails to render if `enabled` is true and `matchLabels` is empty.
+
 ## Bad-path runs
 
 From 0.22.0 the chart renders three keys for bad-path load tests:
