@@ -209,6 +209,12 @@ From 0.24.0 NATS runs `nats:2.15` (nats-server 2.15.3), pinned by its multi-arch
 
 `nats:2.15` is built `FROM scratch`, so it has no shell. Its liveness and readiness probes are `httpGet /healthz` on the monitoring port, and the server args (`--js`, `-m <monitoringPort>`) are unchanged, so nothing else in the chart changes. The digest is part of `nats.image.tag` (`2.15@sha256:…`), so overriding the tag replaces the version and the pin together: set `tag: "2.15"` to pull by tag alone, or a new `<version>@sha256:<digest>` to pin another image.
 
+## Fluent Bit image
+
+From 0.27.0 the optional Fluent Bit DaemonSet (`logging.fluentbit.enabled`, off by default; snowman turns it on in `kubernetes-local` mode) runs `fluent/fluent-bit:5.2.1`, pinned by its multi-arch index digest, instead of `fluent/fluent-bit:3.0`. On 2026-11-30 `docker scout cves` found 7 Critical and 111 High in `3.0`. On 2026-12-10 `5.2.1` showed 0 Critical and 5 High on amd64 and arm64, all in the Debian 13 base (openssl and glibc); no newer image scans clean.
+
+The image config is unchanged from 3.0 (runs as root, same entrypoint, config read from `/fluent-bit/etc/fluent-bit.conf`), and 5.2 still supports the classic config format, so the ConfigMap and DaemonSet don't change. As with NATS, the digest is part of `logging.fluentbit.image.tag` (`5.2.1@sha256:…`), so overriding the tag replaces the version and the pin together.
+
 ## Background
 
 The pre-0.3.0 chart shipped a single set of resource defaults sized for demos, not for load generation. At 500 RPS the injector OOMKilled, took a heartbeat-miss restart, then fell off the NATS rate update. Consumers (snowman sandbox path, DS4 collector tests) carried per-field overrides in their own values.yaml templates to work around this. Presets centralise the sizing decision in the chart so consumers can pick a preset and stop carrying overrides — see ticket QA-780 for the full design and the calibration data behind these numbers.
