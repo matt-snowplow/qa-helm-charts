@@ -768,6 +768,10 @@ aggregatorKinesisStream:
       phase: "kinesis_stream_monitoring_phase"
       run: "kinesis_stream_monitoring_run"
     windowDuration: "60s"  # CW kinesis is 60s resolution; window matches
+    # Read each window this far behind now. The CloudWatch observer writes a minute only
+    # once it is final (~120s), polling every 60s, so rows land up to ~180s late plus
+    # write latency. Needs aggregator image >= v0.44.0; older images ignore the key.
+    sourceDelay: "240s"
     groupBy:
       - run_id
       - phase_id
