@@ -277,6 +277,9 @@ data:
         run: {{ .Values.aggregatorKinesisStream.config.outputMeasurements.run | quote }}
       {{- end }}
       window_duration: {{ .Values.aggregatorKinesisStream.config.windowDuration | quote }}
+      {{- with .Values.aggregatorKinesisStream.config.sourceDelay }}
+      source_delay: {{ . | quote }}
+      {{- end }}
       group_by:
         {{- range .Values.aggregatorKinesisStream.config.groupBy }}
         - {{ . }}
